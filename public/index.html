@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Instagram Follower Checker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .dropzone { transition: all 0.2s; }
+    .dropzone.drag-over { background-color: #dbeafe; border-color: #3b82f6; }
+  </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center p-4">
+  <div class="w-full max-w-4xl bg-white rounded-xl shadow-lg p-6">
+    <h1 class="text-2xl font-bold text-center mb-4">Instagram Follower Checker</h1>
+    <p class="text-gray-600 text-center mb-6">
+      Upload file <code>following</code> dan <code>followers</code> (format <strong>.json</strong> atau <strong>.csv</strong>)
+    </p>
+
+    <form id="uploadForm" class="space-y-5">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="dropzone border-2 border-dashed border-gray-300 rounded-lg p-5 text-center cursor-pointer hover:bg-gray-50" id="dropFollowing">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 mx-auto text-gray-400 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+          </svg>
+          <p class="font-medium text-gray-700">Drag & Drop <span class="text-blue-600">following</span></p>
+          <input type="file" name="following" accept=".json,.csv" class="hidden" id="followingInput" required />
+        </div>
+
+        <div class="dropzone border-2 border-dashed border-gray-300 rounded-lg p-5 text-center cursor-pointer hover:bg-gray-50" id="dropFollowers">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 mx-auto text-gray-400 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-3-3H6a3 3 0 00-3 3v2h5m12-4a3 3 0 013 3v2h-5m-5-4a3 3 0 01-3 3v2H6" />
+          </svg>
+          <p class="font-medium text-gray-700">Drag & Drop <span class="text-blue-600">followers</span></p>
+          <input type="file" name="followers" accept=".json,.csv" class="hidden" id="followersInput" required />
+        </div>
+      </div>
+
+      <button type="submit" class="w-full py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition shadow-md">
+        Bandingkan Sekarang
+      </button>
+    </form>
+
+    <div id="loading" class="mt-6 hidden text-center">
+      <div class="inline-block h-6 w-6 animate-spin rounded-full border-4 border-blue-600 border-t-transparent"></div>
+      <p class="mt-2 text-gray-600">Memproses data...</p>
+    </div>
+
+    <div id="result" class="mt-6 hidden">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4 text-center">
+        <div class="bg-blue-100 p-3 rounded-lg">
+          <p class="text-sm text-gray-600">Following</p>
+          <p class="font-bold text-blue-700" id="count-following">0</p>
+        </div>
+        <div class="bg-green-100 p-3 rounded-lg">
+          <p class="text-sm text-gray-600">Followers</p>
+          <p class="font-bold text-green-700" id="count-followers">0</p>
+        </div>
+        <div class="bg-red-100 p-3 rounded-lg">
+          <p class="text-sm text-gray-600">Tidak Follow Back</p>
+          <p class="font-bold text-red-700" id="count-not-following">0</p>
+        </div>
+      </div>
+
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="text-xl font-semibold">Akun yang Tidak Follow Balik:</h2>
+        <button id="downloadBtn" class="px-3 py-1 bg-gray-800 text-white text-sm rounded hover:bg-black hidden">
+          Unduh (.txt)
+        </button>
+      </div>
+
+      <div id="cards-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
+    </div>
+  </div>
+
+  <script>
+    // Drag & drop setup
+    const zones = [
+      { id: 'dropFollowing', inputId: 'followingInput' },
+      { id: 'dropFollowers', inputId: 'followersInput' }
+    ];
+
+    zones.forEach(({ id, inputId }) => {
+      const el = document.getElementById(id);
+      const input = document.getElementById(inputId);
+
+      el.addEventListener('click', () => input.click());
+      input.addEventListener('change', () => {
+        if (input.files.length) {
+          el.querySelector('p').innerHTML = `✅ ${input.files[0].name}`;
+        }
+      });
+
+      el.addEventListener('dragover', e => {
+        e.preventDefault();
+        el.classList.add('drag-over');
+      });
+      el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+      el.addEventListener('drop', e => {
+        e.preventDefault();
+        el.classList.remove('drag-over');
+        const files = e.dataTransfer.files;
+        if (files.length && /\.(json|csv)$/i.test(files[0].name)) {
+          input.files = files;
+          el.querySelector('p').innerHTML = `✅ ${files[0].name}`;
+        } else {
+          alert('Hanya file .json atau .csv yang diizinkan!');
+        }
+      });
+    });
+
+    // Form submit
+    document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const followingFile = document.getElementById('followingInput').files[0];
+      const followersFile = document.getElementById('followersInput').files[0];
+
+      if (!followingFile || !followersFile) return alert('Harap upload kedua file!');
+
+      const formData = new FormData();
+      formData.append('following', followingFile);
+      formData.append('followers', followersFile);
+
+      document.getElementById('loading').classList.remove('hidden');
+      document.getElementById('result').classList.add('hidden');
+
+      try {
+        const res = await fetch('/compare', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        document.getElementById('count-following').textContent = data.counts?.following || 0;
+        document.getElementById('count-followers').textContent = data.counts?.followers || 0;
+        document.getElementById('count-not-following').textContent = data.counts?.notFollowingBack || 0;
+
+        const container = document.getElementById('cards-container');
+        container.innerHTML = '';
+
+        if (data.error) {
+          container.innerHTML = `<p class="col-span-full text-red-600">${data.error}</p>`;
+        } else if (data.notFollowingBack && data.notFollowingBack.length > 0) {
+          data.notFollowingBack.forEach(username => {
+            const card = document.createElement('div');
+            card.className = 'border rounded-lg p-4 shadow hover:shadow-md transition';
+            card.innerHTML = `
+              <p class="font-semibold break-words">@${username}</p>
+              <a href="https://instagram.com/${username}" target="_blank" rel="noopener noreferrer"
+                 class="text-blue-600 text-sm mt-2 inline-block hover:underline">
+                Lihat Profil →
+              </a>
+            `;
+            container.appendChild(card);
+          });
+
+          const downloadBtn = document.getElementById('downloadBtn');
+          downloadBtn.onclick = () => window.location.href = data.downloadUrl;
+          downloadBtn.classList.remove('hidden');
+        } else {
+          container.innerHTML = `
+            <div class="col-span-full text-center py-6">
+              <p class="text-green-600 font-medium">🎉 Semua akun follow balik!</p>
+            </div>
+          `;
+          document.getElementById('downloadBtn').classList.add('hidden');
+        }
+
+        document.getElementById('result').classList.remove('hidden');
+      } catch (err) {
+        console.error(err);
+        document.getElementById('cards-container').innerHTML = 
+          '<p class="col-span-full text-red-600">Gagal menghubungi server.</p>';
+        document.getElementById('result').classList.remove('hidden');
+      } finally {
+        document.getElementById('loading').classList.add('hidden');
+      }
+    });
+  </script>
+</body>
+</html>
